@@ -1,0 +1,223 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101827">
+<title>My Kharcha Manager</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#172033;font-family:Arial,sans-serif}
+header{background:#101827;color:white;padding:24px 18px;border-radius:0 0 24px 24px}
+header h2{margin:0 0 20px}
+.small{font-size:13px;color:#bdc7d8}
+.balance{font-size:34px;font-weight:bold;margin:8px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.stat{background:#ffffff18;padding:14px;border-radius:14px}
+.stat strong{display:block;font-size:20px;margin-top:8px}
+main{padding:16px;max-width:600px;margin:auto}
+.card{background:white;border-radius:17px;padding:17px;margin-bottom:15px;box-shadow:0 3px 15px #14213d0c}
+h3{margin:0 0 15px}
+label{display:block;font-size:13px;margin:12px 0 6px;color:#526078}
+input,select{width:100%;padding:13px;border:1px solid #dce1e9;border-radius:10px;font-size:16px;background:white}
+button{border:0;padding:13px;border-radius:10px;font-size:15px;font-weight:bold;cursor:pointer}
+.add{width:100%;background:#1769e0;color:white;margin-top:17px}
+.tabs{display:flex;gap:8px;margin-bottom:15px}
+.tabs button{flex:1;background:#edf1f7;color:#344054}
+.tabs button.active{background:#1769e0;color:white}
+.item{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid #edf0f4;gap:8px}
+.item:last-child{border:0}
+.item small{display:block;color:#788397;margin-top:5px}
+.positive{color:#13965c;font-weight:bold}
+.negative{color:#e04444;font-weight:bold}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{background:#edf1f7;color:#26364d;font-size:13px}
+.del{background:#fff0f0!important;color:#d33!important;padding:8px!important}
+.empty{text-align:center;color:#8993a5;padding:25px 5px}
+</style>
+</head>
+<body>
+<header>
+  <h2>💰 My Kharcha Manager</h2>
+  <div class="small">TOTAL BALANCE</div>
+  <div class="balance" id="balance">₹0</div>
+  <div class="stats">
+    <div class="stat"><span class="small">Aamdani</span><strong id="income">₹0</strong></div>
+    <div class="stat"><span class="small">Kharcha</span><strong id="expense">₹0</strong></div>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <h3>➕ Naya Hisab Jodo</h3>
+    <div class="tabs">
+      <button id="expenseTab" class="active" onclick="setType('expense')">Kharcha</button>
+      <button id="incomeTab" onclick="setType('income')">Aamdani</button>
+    </div>
+    <label>Amount (₹)</label>
+    <input id="amount" type="number" min="0.01" step="0.01" placeholder="Jaise 500">
+    <label>Kis cheez ka hisab?</label>
+    <input id="note" type="text" placeholder="Jaise Petrol, Ration, Salary">
+    <label>Category</label>
+    <select id="category">
+      <option>Food</option>
+      <option>Petrol / Transport</option>
+      <option>Shopping</option>
+      <option>Household</option>
+      <option>Bills</option>
+      <option>Medical</option>
+      <option>Salary</option>
+      <option>Other</option>
+    </select>
+    <label>Date</label>
+    <input id="date" type="date">
+    <button class="add" onclick="addEntry()">SAVE HISAB</button>
+  </section>
+
+  <section class="card">
+    <h3>📊 Hisab History</h3>
+    <label>Month filter</label>
+    <input type="month" id="monthFilter" onchange="render()">
+    <div class="tabs" style="margin-top:13px">
+      <button class="active" id="allTab" onclick="setFilter('all')">All</button>
+      <button id="outTab" onclick="setFilter('expense')">Kharcha</button>
+      <button id="inTab" onclick="setFilter('income')">Aamdani</button>
+    </div>
+    <div id="history"></div>
+    <div class="actions">
+      <button onclick="exportCSV()">⬇ Export CSV</button>
+      <button onclick="backup()">Backup</button>
+      <button onclick="document.getElementById('restoreFile').click()">Restore</button>
+      <input id="restoreFile" type="file" accept=".json,application/json" hidden onchange="restore(event)">
+    </div>
+  </section>
+</main>
+<script>
+let entries=[];
+let type='expense';
+let filter='all';
+const KEY='myKharchaManager_v1';
+
+try{
+ entries=JSON.parse(localStorage.getItem(KEY)||'[]');
+ if(!Array.isArray(entries)) entries=[];
+}catch(e){entries=[]}
+
+function save(){
+ localStorage.setItem(KEY,JSON.stringify(entries));
+}
+function money(n){
+ return '₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+}
+function setType(t){
+ type=t;
+ document.getElementById('expenseTab').classList.toggle('active',t==='expense');
+ document.getElementById('incomeTab').classList.toggle('active',t==='income');
+}
+function setFilter(f){
+ filter=f;
+ ['allTab','outTab','inTab'].forEach(id=>document.getElementById(id).classList.remove('active'));
+ document.getElementById(f==='all'?'allTab':f==='expense'?'outTab':'inTab').classList.add('active');
+ render();
+}
+function addEntry(){
+ const amount=Number(document.getElementById('amount').value);
+ const note=document.getElementById('note').value.trim();
+ const category=document.getElementById('category').value;
+ const date=document.getElementById('date').value;
+ if(!Number.isFinite(amount)||amount<=0){alert('Sahi amount dalo');return}
+ if(!note){alert('Kharcha ka naam likho');return}
+ if(!date){alert('Date select karo');return}
+ entries.unshift({
+  id:Date.now().toString()+Math.random().toString(16).slice(2),
+  type,amount,note,category,date
+ });
+ save();
+ document.getElementById('amount').value='';
+ document.getElementById('note').value='';
+ render();
+ alert('Hisab save ho gaya!');
+}
+function removeEntry(id){
+ if(!confirm('Kya ye entry delete karni hai?'))return;
+ entries=entries.filter(x=>x.id!==id);
+ save();render();
+}
+function render(){
+ const income=entries.filter(x=>x.type==='income').reduce((s,x)=>s+x.amount,0);
+ const expense=entries.filter(x=>x.type==='expense').reduce((s,x)=>s+x.amount,0);
+ document.getElementById('balance').textContent=money(income-expense);
+ document.getElementById('income').textContent=money(income);
+ document.getElementById('expense').textContent=money(expense);
+
+ const month=document.getElementById('monthFilter').value;
+ const list=entries.filter(x=>
+  (!month||x.date.startsWith(month)) &&
+  (filter==='all'||x.type===filter)
+ );
+ const history=document.getElementById('history');
+ if(!list.length){
+  history.innerHTML='<div class="empty">Abhi koi hisab nahi hai</div>';
+  return;
+ }
+ history.innerHTML=list.map(x=>`
+ <div class="item">
+  <div style="min-width:0">
+   <b>${escapeHTML(x.note)}</b>
+   <small>${escapeHTML(x.category)} · ${escapeHTML(x.date)}</small>
+  </div>
+  <div style="text-align:right">
+   <div class="${x.type==='income'?'positive':'negative'}">
+    ${x.type==='income'?'+':'−'}${money(x.amount)}
+   </div>
+   <button class="del" onclick="removeEntry('${x.id}')">Delete</button>
+  </div>
+ </div>`).join('');
+}
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function exportCSV(){
+ if(!entries.length){alert('Export karne ke liye data nahi hai');return}
+ const rows=[['Type','Amount','Description','Category','Date'],
+ ...entries.map(x=>[x.type,x.amount,x.note,x.category,x.date])];
+ const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
+ download(blob,'kharcha-report.csv');
+}
+function backup(){
+ const blob=new Blob([JSON.stringify(entries,null,2)],{type:'application/json'});
+ download(blob,'kharcha-backup.json');
+}
+function download(blob,name){
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function restore(event){
+ const file=event.target.files[0];
+ if(!file)return;
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const data=JSON.parse(reader.result);
+   if(!Array.isArray(data)||!data.every(x=>
+    x&&['income','expense'].includes(x.type)&&
+    Number.isFinite(x.amount)&&x.amount>0&&
+    typeof x.note==='string'&&typeof x.date==='string'
+   ))throw new Error('Invalid');
+   if(confirm('Current hisab replace karke backup restore karein?')){
+    entries=data;save();render();alert('Backup restore ho gaya');
+   }
+  }catch(e){alert('Backup file sahi nahi hai');}
+  event.target.value='';
+ };
+ reader.readAsText(file);
+}
+document.getElementById('date').value=new Date().toISOString().slice(0,10);
+document.getElementById('monthFilter').value=new Date().toISOString().slice(0,7);
+render();
+</script>
+</body>
+</html>
